@@ -1,0 +1,19 @@
+name: Forecasting demo check
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install forecasting dependencies
+        run: python3 -m pip install -r requirements.txt
+      - name: Train and verify the 24-hour demo
+        run: python3 Code/demo.py
