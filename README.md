@@ -1,6 +1,30 @@
-# Power Grid Load Forecasting and Reporting
+# Power Grid Forecasting & Reports
 
-An n8n workflow that ingests hourly grid data, trains a day-ahead XGBoost forecaster, and generates reports for email and Telegram. PostgreSQL stores the hourly records and versioned models.
+Forecasts hourly grid load and uses n8n to coordinate ingestion, retraining and report delivery.
+
+[Run the project](#quick-start) · [Verification](#verification) · [Files](#repository-map)
+
+| | |
+| --- | --- |
+| Stack | XGBoost · Flask · PostgreSQL · n8n |
+| Entry point | [`Code/demo.py`](Code/demo.py) |
+| Focus | n8n · xgboost · postgresql · load-forecasting · time-series |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Hourly CSV"]
+    B["PostgreSQL"]
+    C["XGBoost forecast"]
+    D["n8n"]
+    E["email and Telegram"]
+    A --> B --> C --> D --> E
+```
+
+[Reference architecture](architecture.png) · [Sample report gallery](Output/)
+
+## Quick start
 
 ![Architecture linking the data APIs, n8n, PostgreSQL, and report delivery](architecture.png)
 
@@ -29,3 +53,20 @@ Models now use XGBoost UBJSON under the existing Base64 API field. Run the retra
 ## Sample output
 
 The [output gallery](Output/) shows the reporting flow and example delivery. The forecast values produced by `Code/demo.py` are generated from synthetic data.
+
+## Verification
+
+The credential-free Flask demo trains on a synthetic seven-day load series and emits a complete 24-hour forecast.
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| [`Code/demo.py`](Code/demo.py) | Local demo |
+| [`Code/schema.sql`](Code/schema.sql) | Database definitions |
+| [`Code/Main.json`](Code/Main.json) | n8n workflow |
+| [`Output/`](Output/) | Report previews |
+
+## Scope
+
+The automated schedule requires PostgreSQL, data feeds, and reporting credentials. The demo establishes reproducibility with synthetic data.
