@@ -13,17 +13,11 @@
         640
       ],
       "id": "1969d6ee-475d-4e0a-bffb-b71f64bb5ee0",
-      "name": "OpenRouter Chat Model",
-      "credentials": {
-        "openRouterApi": {
-          "id": "NKE38knqLxaUGEi3",
-          "name": "OpenRouter account"
-        }
-      }
+      "name": "OpenRouter Chat Model"
     },
     {
       "parameters": {
-        "jsCode": "const output = [];\n\nfor (const item of $input.all()) {\n  const data = item.json;\n  \n  if (data.Hour) {\n  const hourString = data.Hour; \n  const dateParts = hourString.split('/');\n      const timeParts = dateParts[2].split(' ');\n const month = dateParts[0].padStart(2, '0');\n  const day = dateParts[1].padStart(2, '0');\n  const year = timeParts[0];\n  const time = timeParts[1].padStart(5, '0');\n  const standardDatetime = `${year}-${month}-${day} ${time}`.trim();\n     \n    // 2. ساخت شیء خروجی\n    const newItem = {\n      datetime: standardDatetime, // کلید استاندارد شده\n      actual_load: data[\"Actual_Total_Load_MW\"],\n      day_ahead_load: data[\"Day_Ahead_Total_Load_MW\"] \n    };\n\n    output.push({ json: newItem });\n  } else {\n    // حذف آیتم‌هایی که داده‌های ضروری را ندارند\n    item.pairedItem.ignore = true;\n  }\n}\n\nreturn output;"
+        "jsCode": "const output = [];\n\nfor (const item of $input.all()) {\n  const data = item.json;\n  \n  if (data.Hour) {\n  const hourString = data.Hour; \n  const dateParts = hourString.split('/');\n      const timeParts = dateParts[2].split(' ');\n const month = dateParts[0].padStart(2, '0');\n  const day = dateParts[1].padStart(2, '0');\n  const year = timeParts[0];\n  const time = timeParts[1].padStart(5, '0');\n  const standardDatetime = `${year}-${month}-${day} ${time}`.trim();\n     \n    // 2. ساخت شیء خروجی\n    const newItem = {\n      datetime: standardDatetime, // کلید استاندارد شده\n      actual_load: data[\"Actual_Total_Load_MW\"],\n      day_ahead_load: data[\"Day_Ahead_Total_Load_MW\"] \n    };\n\n    output.push({ json: newItem });\n  }\n}\n\nreturn output;"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -92,8 +86,11 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO trained_models (model_data, trained_at, features)\nVALUES (\n    '{{ $json.model }}',\n    '{{ $json.trained_at }}',\n    ARRAY['{{ $json.features.join(\"','\") }}']\n);",
-        "options": {}
+        "query": "INSERT INTO trained_models (model_data, trained_at, features)\nVALUES ($1, $2::timestamptz, ARRAY(SELECT jsonb_array_elements_text($3::jsonb)))\nON CONFLICT (trained_at) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [$json.model, $json.trained_at, JSON.stringify($json.features)] }}",
+          "queryBatching": "independently"
+        }
       },
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
@@ -102,13 +99,7 @@
         -192
       ],
       "id": "5a7a73ae-b3ba-4fc8-99db-1bd57642d2de",
-      "name": "Save_Updated_Model",
-      "credentials": {
-        "postgres": {
-          "id": "X3qskFjtknTIxyAG",
-          "name": "Postgres account"
-        }
-      }
+      "name": "Save_Updated_Model"
     },
     {
       "parameters": {
@@ -123,13 +114,7 @@
         592
       ],
       "id": "e8485402-d2f9-4aa2-8ff6-eaa82e7ba9da",
-      "name": "Load_Latest_Model",
-      "credentials": {
-        "postgres": {
-          "id": "X3qskFjtknTIxyAG",
-          "name": "Postgres account"
-        }
-      }
+      "name": "Load_Latest_Model"
     },
     {
       "parameters": {
@@ -259,8 +244,11 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO energy_data (\n    datetime,\n    biomass,\n    energy_storage,\n    fossil_gas,\n    fossil_oil,\n    hydro_pumped_storage,\n    hydro_run_of_river_and_poundage,\n    hydro_water_reservoir,\n    nuclear,\n    solar,\n    waste,\n    wind_offshore,\n    wind_onshore\n) VALUES (\n    '{{ $json.datetime }}',\n    {{ $json.biomass || 'null' }},\n    {{ $json[\"energy storage\"] || 'null' }},\n    {{ $json[\"fossil gas\"] || 'null' }},\n    {{ $json[\"fossil oil\"] || 'null' }},\n    {{ $json[\"hydro pumped storage\"] || 'null' }},\n    {{ $json[\"hydro run-of-river and poundage\"] || 'null' }},\n    {{ $json[\"hydro water reservoir\"] || 'null' }},\n    {{ $json.nuclear || 'null' }},\n    {{ $json.solar || 'null' }},\n    {{ $json.waste || 'null' }},\n    {{ $json[\"wind offshore\"] || 'null' }},\n    {{ $json[\"wind onshore\"] || 'null' }}\n)\nON CONFLICT (datetime) DO UPDATE SET\n    biomass                         = EXCLUDED.biomass,\n    energy_storage                  = EXCLUDED.energy_storage,\n    fossil_gas                      = EXCLUDED.fossil_gas,\n    fossil_oil                      = EXCLUDED.fossil_oil,\n    hydro_pumped_storage            = EXCLUDED.hydro_pumped_storage,\n    hydro_run_of_river_and_poundage = EXCLUDED.hydro_run_of_river_and_poundage,\n    hydro_water_reservoir           = EXCLUDED.hydro_water_reservoir,\n    nuclear                         = EXCLUDED.nuclear,\n    solar                           = EXCLUDED.solar,\n    waste                           = EXCLUDED.waste,\n    wind_offshore                   = EXCLUDED.wind_offshore,\n    wind_onshore                    = EXCLUDED.wind_onshore\nRETURNING     \n  TO_CHAR(datetime, 'YYYY-MM-DD\"T\"HH24:MI:SS') as datetime, \n    biomass,\n    energy_storage,\n    fossil_gas,\n    fossil_oil,\n    hydro_pumped_storage,\n    hydro_run_of_river_and_poundage,\n    hydro_water_reservoir,\n    nuclear,\n    solar,\n    waste,\n    wind_offshore,\n    wind_onshore;",
-        "options": {}
+        "query": "INSERT INTO energy_data (datetime, biomass, energy_storage, fossil_gas, fossil_oil, hydro_pumped_storage, hydro_run_of_river_and_poundage, hydro_water_reservoir, nuclear, solar, waste, wind_offshore, wind_onshore)\nVALUES ($1::timestamp, $2::double precision, $3::double precision, $4::double precision, $5::double precision, $6::double precision, $7::double precision, $8::double precision, $9::double precision, $10::double precision, $11::double precision, $12::double precision, $13::double precision)\nON CONFLICT (datetime) DO UPDATE SET biomass = EXCLUDED.biomass, energy_storage = EXCLUDED.energy_storage, fossil_gas = EXCLUDED.fossil_gas, fossil_oil = EXCLUDED.fossil_oil, hydro_pumped_storage = EXCLUDED.hydro_pumped_storage, hydro_run_of_river_and_poundage = EXCLUDED.hydro_run_of_river_and_poundage, hydro_water_reservoir = EXCLUDED.hydro_water_reservoir, nuclear = EXCLUDED.nuclear, solar = EXCLUDED.solar, waste = EXCLUDED.waste, wind_offshore = EXCLUDED.wind_offshore, wind_onshore = EXCLUDED.wind_onshore\nRETURNING TO_CHAR(datetime, 'YYYY-MM-DD\"T\"HH24:MI:SS') AS datetime, biomass, energy_storage, fossil_gas, fossil_oil, hydro_pumped_storage, hydro_run_of_river_and_poundage, hydro_water_reservoir, nuclear, solar, waste, wind_offshore, wind_onshore;",
+        "options": {
+          "queryReplacement": "={{ [$json.datetime, $json[\"biomass\"] ?? null, $json[\"energy storage\"] ?? null, $json[\"fossil gas\"] ?? null, $json[\"fossil oil\"] ?? null, $json[\"hydro pumped storage\"] ?? null, $json[\"hydro run-of-river and poundage\"] ?? null, $json[\"hydro water reservoir\"] ?? null, $json[\"nuclear\"] ?? null, $json[\"solar\"] ?? null, $json[\"waste\"] ?? null, $json[\"wind offshore\"] ?? null, $json[\"wind onshore\"] ?? null] }}",
+          "queryBatching": "independently"
+        }
       },
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
@@ -270,19 +258,16 @@
       ],
       "id": "ac376618-c96d-44e8-b30a-ee2ceca6b7b9",
       "name": "Generation_db",
-      "alwaysOutputData": true,
-      "credentials": {
-        "postgres": {
-          "id": "X3qskFjtknTIxyAG",
-          "name": "Postgres account"
-        }
-      }
+      "alwaysOutputData": true
     },
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO hourly_load (\n  datetime,\n  actual_load\n) VALUES (\n  '{{ $json.datetime }}',\n  '{{ $json.actual_load }}'\n)\nRETURNING \n    TO_CHAR(datetime, 'YYYY-MM-DD\"T\"HH24:MI:SS') as datetime, \n   actual_load;",
-        "options": {}
+        "query": "INSERT INTO hourly_load (datetime, actual_load)\nVALUES ($1::timestamp, $2::double precision)\nON CONFLICT (datetime) DO UPDATE SET actual_load = EXCLUDED.actual_load\nRETURNING TO_CHAR(datetime, 'YYYY-MM-DD\"T\"HH24:MI:SS') AS datetime, actual_load;",
+        "options": {
+          "queryReplacement": "={{ [$json.datetime, $json.actual_load] }}",
+          "queryBatching": "independently"
+        }
       },
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
@@ -292,13 +277,7 @@
       ],
       "id": "54fe14b1-9dbd-43c4-b510-3d9e389136d8",
       "name": "Load_db",
-      "alwaysOutputData": true,
-      "credentials": {
-        "postgres": {
-          "id": "X3qskFjtknTIxyAG",
-          "name": "Postgres account"
-        }
-      }
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -440,13 +419,7 @@
       ],
       "id": "3ec3bb63-eedb-4290-9cd0-08d007ae8f68",
       "name": "Past_Data",
-      "alwaysOutputData": true,
-      "credentials": {
-        "postgres": {
-          "id": "X3qskFjtknTIxyAG",
-          "name": "Postgres account"
-        }
-      }
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -479,7 +452,7 @@
     },
     {
       "parameters": {
-        "sendTo": "itsmesut@gmail.com",
+        "sendTo": "YOUR_REPORT_RECIPIENT",
         "subject": "={{ \"گزارش تحلیل مصرف برق - \" + new Date().toLocaleString('fa-IR', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }) }}",
         "message": "=<div dir=\"rtl\" style=\"font-family: Tahoma, Arial, sans-serif; line-height: 1.6; color: #333;\">\n\n  <p>مدیران گرامی،</p>\n  <p>گزارش روزانه و تحلیل هوشمند میزان مصرف برق به شرح ذیل تقدیم می‌گردد:</p>\n\n  <!-- بخش تحلیل متنی هوش مصنوعی -->\n  <div style=\"background-color: #f8f9fa; padding: 15px; border-right: 5px solid #007bff; border-radius: 5px; margin-bottom: 25px; text-align: justify;\">\n{{ $json.output .replace(/```html|```/g, \"\")}}\n\n  </div>\n  <!-- جدول آمار خلاصه (ساخت دستی برای زیبایی بیشتر) -->\n  <h3 style=\"color: #0056b3; border-bottom: 2px solid #ddd; padding-bottom: 10px;\">خلاصه آمار عملکردی</h3>\n  \n  <table style=\"width: 100%; border-collapse: collapse; margin-bottom: 30px; font-size: 14px;\">\n    <thead>\n      <tr style=\"background-color: #007bff; color: white;\">\n        <th style=\"padding: 10px; border: 1px solid #ddd; text-align: center;\">شاخص</th>\n        <th style=\"padding: 10px; border: 1px solid #ddd; text-align: center;\">۲۴ ساعت گذشته (واقعی)</th>\n        <th style=\"padding: 10px; border: 1px solid #ddd; text-align: center;\">۲۴ ساعت آینده (پیش‌بینی)</th>\n      </tr>\n    </thead>\n    <tbody>\n      <tr style=\"background-color: #fff;\">\n        <td style=\"padding: 8px; border: 1px solid #ddd; font-weight: bold;\">میانگین بار (MW)</td>\n        <td style=\"padding: 8px; border: 1px solid #ddd; text-align: center;\">{{ Math.round($('Generate_Chart').item.json.statistics.past_stat.average).toLocaleString('fa-IR') }}</td>\n        <td style=\"padding: 8px; border: 1px solid #ddd; text-align: center;\">{{ Math.round($('Generate_Chart').item.json.statistics.future_stat.average).toLocaleString('fa-IR') }}</td>\n      </tr>\n      <tr style=\"background-color: #f2f2f2;\">\n        <td style=\"padding: 8px; border: 1px solid #ddd; font-weight: bold;\">حداکثر بار (MW)</td>\n        <td style=\"padding: 8px; border: 1px solid #ddd; text-align: center; color: #d9534f;\">{{ Math.round($('Generate_Chart').item.json.statistics.past_stat.max).toLocaleString('fa-IR') }}</td>\n        <td style=\"padding: 8px; border: 1px solid #ddd; text-align: center; color: #d9534f;\">{{ Math.round($('Generate_Chart').item.json.statistics.future_stat.max).toLocaleString('fa-IR') }}</td>\n      </tr>\n      <tr style=\"background-color: #fff;\">\n        <td style=\"padding: 8px; border: 1px solid #ddd; font-weight: bold;\">حداقل بار (MW)</td>\n        <td style=\"padding: 8px; border: 1px solid #ddd; text-align: center; color: #5cb85c;\">{{ Math.round($('Generate_Chart').item.json.statistics.past_stat.min).toLocaleString('fa-IR') }}</td>\n        <td style=\"padding: 8px; border: 1px solid #ddd; text-align: center; color: #5cb85c;\">{{ Math.round($('Generate_Chart').item.json.statistics.future_stat.min).toLocaleString('fa-IR') }}</td>\n      </tr>      \n      \n    </tbody>\n  </table>\n\n  <!-- بخش نمودار -->\n  <h3 style=\"color: #0056b3; border-bottom: 2px solid #ddd; padding-bottom: 10px;\">نمودار تحلیل روند (۴۸ ساعته)</h3>\n  <div style=\"text-align: center; margin-top: 15px; border: 1px solid #eee; padding: 10px; border-radius: 8px;\">\n    {{ $('Generate_Chart').item.json.chart_html }}\n  </div>\n\n  <br>\n  <p style=\"font-size: 12px; color: #777; border-top: 1px solid #eee; padding-top: 10px;\">\n    با احترام،<br>\n    <strong>تیم تحلیل داده</strong>\n  </p>\n\n</div>",
         "options": {}
@@ -491,18 +464,11 @@
         256
       ],
       "id": "ea11dfba-4e62-4051-8c3a-fa45b002bd30",
-      "name": "Gmail_Report",
-      "webhookId": "1bfde51b-e0f9-4436-b698-b35d32deb8eb",
-      "credentials": {
-        "gmailOAuth2": {
-          "id": "D4bGV8hQtHImARYv",
-          "name": "Gmail account"
-        }
-      }
+      "name": "Gmail_Report"
     },
     {
       "parameters": {
-        "chatId": "94747943",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
         "text": "={{ $json.output.replace(/```html/g, \"\").replace(/```/g, \"\").replace(/<p>/g, \"\").replace(/<\\/p>/g, \"\\n\\n\").trim() }}\n-----------------------------------------------------------------------------------------------------\n\n**خلاصه ۲۴ ساعت گذشته:**\n\nمیانگین:       {{ $('Generate_Chart').item.json.statistics.past_stat.average.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) }} مگاوات\nماکسیمم:      {{ $('Generate_Chart').item.json.statistics.past_stat.max.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) }} مگاوات\nمینیمم:         {{ $('Generate_Chart').item.json.statistics.past_stat.min.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) }} مگاوات\n\n**خلاصه پیش بینی ۲۴ ساعت آینده:**\n\nمیانگین:       {{ $('Generate_Chart').item.json.statistics.future_stat.average.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) }} مگاوات\nماکسیمم:     {{ $('Generate_Chart').item.json.statistics.future_stat.max.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) }} مگاوات\nمینیمم:         {{ $('Generate_Chart').item.json.statistics.future_stat.min.toLocaleString('fa-IR', { maximumFractionDigits: 2 }) }} مگاوات",
         "additionalFields": {
           "appendAttribution": false
@@ -516,14 +482,7 @@
       ],
       "id": "a1d9a50d-dd13-45bd-b438-e618cb1b7937",
       "name": "Telegram_Report",
-      "webhookId": "a4c35f3e-62a9-44d0-b17b-ea996f23895a",
       "retryOnFail": false,
-      "credentials": {
-        "telegramApi": {
-          "id": "LkR3JNcEKCinMlqq",
-          "name": "TelegramTest"
-        }
-      },
       "onError": "continueRegularOutput"
     },
     {
@@ -542,7 +501,6 @@
       "name": "Merge_Model&Data"
     }
   ],
-  "pinData": {},
   "connections": {
     "OpenRouter Chat Model": {
       "ai_languageModel": [
@@ -801,15 +759,8 @@
       ]
     }
   },
-  "active": false,
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "346c1936-ca15-4cda-b07b-090a7c73147c",
-  "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": "ba19c37916750d4926b3ba5b4efd513da0eae80c35bffc7adbdb18aa7f6724a8"
-  },
-  "id": "mG4VqAODq9wRn898",
-  "tags": []
+  "active": false
 }
